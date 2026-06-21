@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ride analyzer 🚵</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>🚵 Ride analyzer</h1>
+    <div class="ride-title" id="rideTitle"></div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="map">🗺️ Mapa</button>
+      <button class="tab" data-tab="charts">📊 Grafy</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <!-- Levý panel: historie + upload -->
+    <aside class="sidebar">
+      <label class="upload" id="dropzone">
+        <input type="file" id="fileInput" accept=".gpx" multiple hidden />
+        <span class="upload-icon">⬆️</span>
+        <span class="upload-text">Nahraj GPX<br /><small>klikni nebo přetáhni sem</small></span>
+      </label>
+      <div class="hist-head">Historie jízd</div>
+      <ul class="hist-list" id="histList"></ul>
+    </aside>
+
+    <!-- Hlavní obsah -->
+    <main class="content">
+      <section id="tab-map" class="tab-panel active">
+        <div id="map"></div>
+        <div class="legend">
+          <span><i class="sw" style="background:#e23b3b"></i> Lanovka</span>
+          <span><i class="sw" style="background:#2a8f3c"></i> Nahoru</span>
+          <span><i class="sw" style="background:#2563eb"></i> Sjezd</span>
+          <span><i class="sw" style="background:#9ca3af"></i> Rovina</span>
+        </div>
+
+        <!-- Pravý detail panel (segment) -->
+        <aside class="detail-panel" id="detailPanel" hidden>
+          <button class="detail-close" id="detailClose" title="Zavřít">✕</button>
+          <div class="detail-body" id="detailBody"></div>
+        </aside>
+
+        <!-- Prázdný stav -->
+        <div class="empty-state" id="emptyState" hidden>
+          <p>👋 Zatím tu nic není.</p>
+          <p>Nahraj první GPX vlevo – uvidíš trasu, segmenty i grafy.</p>
+        </div>
+      </section>
+
+      <section id="tab-charts" class="tab-panel">
+        <div class="stats-grid" id="statsGrid"></div>
+        <div class="chart-card">
+          <h3>🏁 Sjezdy (runy)</h3>
+          <table class="runs-table" id="runsTable"></table>
+        </div>
+        <div class="chart-card">
+          <h3>Výškový profil podle vzdálenosti</h3>
+          <canvas id="chartElevation"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Tepová frekvence v čase</h3>
+          <canvas id="chartHr"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Rychlost podle vzdálenosti</h3>
+          <canvas id="chartSpeed"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Rozdělení času</h3>
+          <canvas id="chartTime"></canvas>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

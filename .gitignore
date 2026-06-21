@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+
+# Generated / personal ride data
+rides/*.gpx
+rides/*.json
+data.js
+
+# macOS
+.DS_Store
