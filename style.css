@@ -143,6 +143,18 @@ header h1 {
 .hist-item.active { border-color: var(--descent); background: #16233f; }
 .hist-name { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hist-meta { color: var(--muted); font-size: 0.76rem; margin-top: 2px; }
+.hist-cmp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.hist-cmp-label input { accent-color: var(--descent); cursor: pointer; margin: 0; }
+.hist-item.cmp-on { box-shadow: inset 3px 0 0 var(--descent); }
 .hist-del {
   position: absolute;
   top: 7px; right: 7px;
@@ -236,6 +248,67 @@ header h1 {
 }
 
 .chart-card canvas { max-height: 280px; }
+
+/* ---- Porovnání jízd ---- */
+#tab-compare {
+  padding: 18px;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+#tab-compare.active { display: block; height: 100%; overflow-y: auto; }
+
+.cmp-hint {
+  color: var(--muted);
+  text-align: center;
+  padding: 60px 20px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.cmp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.cmp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.cmp-chip i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.cmp-table-wrap { overflow-x: auto; }
+.cmp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+.cmp-table th,
+.cmp-table td {
+  padding: 8px 12px;
+  text-align: right;
+  border-bottom: 1px solid #334155;
+}
+.cmp-table thead th { font-size: 0.8rem; }
+.cmp-table tbody th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cmp-table td.cmp-best {
+  color: #fff;
+  font-weight: 700;
+  background: rgba(37, 99, 235, .18);
+}
 
 /* Leaflet popup tweak */
 .leaflet-popup-content { font-size: 0.85rem; }

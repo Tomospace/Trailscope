@@ -77,6 +77,15 @@
   let selectedLine = null;
   const charts = {};
 
+  /* Porovnání jízd */
+  const rideCache = {};
+  const compareSet = new Set();
+  let cmpCharts = {};
+  const CMP_PALETTE = [
+    "#38bdf8", "#f59e0b", "#a855f7", "#10b981",
+    "#ef4444", "#ec4899", "#84cc16", "#f97316",
+  ];
+
   /* =============== Render jedné jízdy =============== */
   function clearRide() {
     rideLayer.clearLayers();
@@ -593,6 +602,204 @@
     });
   }
 
+  /* =============== Porovnání jízd =============== */
+  function updateCompareTab() {
+    const btn = document.getElementById("tabCompare");
+    const n = compareSet.size;
+    btn.textContent = n > 0 ? `⚖️ Porovnání (${n})` : "⚖️ Porovnání";
+  }
+
+  async function getPayload(id) {
+    if (rideCache[id]) return rideCache[id];
+    const r = await fetch(`/api/rides/${id}`);
+    if (!r.ok) throw new Error("not found");
+    const p = await r.json();
+    rideCache[id] = p;
+    return p;
+  }
+
+  function rideName(id) {
+    const el = histList.querySelector(`.hist-item[data-id="${id}"] .hist-name`);
+    return el ? el.textContent : id;
+  }
+
+  const CMP_METRICS = [
+    { key: "distance_km", label: "Vzdálenost", unit: " km", better: "high" },
+    { key: "gain_pedaled", label: "Převýšení odšlapané", unit: " m", better: "high" },
+    { key: "gain_total", label: "Převýšení celkem", unit: " m", better: "high" },
+    { key: "gain_lift", label: "Lanovkou vyvezeno", unit: " m", better: "high" },
+    { key: "loss", label: "Klesání (sjezdy)", unit: " m", better: "high" },
+    { key: "max_ele", label: "Nejvyšší bod", unit: " m", better: "high" },
+    { key: "max_spd", label: "Max rychlost", unit: " km/h", better: "high" },
+    { key: "avg_hr", label: "Průměrný tep", unit: " bpm", better: null },
+    { key: "max_hr", label: "Max tep", unit: " bpm", better: null },
+    { key: "total_time", label: "Celkový čas", fmt: fmtTime, better: null },
+    { key: "lift_time", label: "Čas na lanovce", fmt: fmtTime, better: null },
+    { key: "descent_time", label: "Čas ve sjezdech", fmt: fmtTime, better: "high" },
+  ];
+
+  function destroyCmpCharts() {
+    Object.values(cmpCharts).forEach((c) => c && c.destroy());
+    cmpCharts = {};
+  }
+
+  async function buildCompare() {
+    const wrap = document.getElementById("compareContent");
+    const ids = [...compareSet];
+    if (ids.length < 2) {
+      destroyCmpCharts();
+      wrap.innerHTML =
+        `<div class="cmp-hint">⚖️ Zatržněte v historii alespoň <b>dvě jízdy</b> („porovnat“)<br>` +
+        `a uvidíte tabulku ukazatelů, překryté výškové profily a graf převýšení.</div>`;
+      return;
+    }
+    wrap.innerHTML = `<div class="cmp-hint">Načítám data…</div>`;
+    let payloads;
+    try {
+      payloads = await Promise.all(ids.map((id) => getPayload(id)));
+    } catch (e) {
+      wrap.innerHTML = `<div class="cmp-hint">Nepodařilo se načíst data jedné z jízd.</div>`;
+      return;
+    }
+    const rides = ids.map((id, i) => ({
+      id,
+      name: rideName(id),
+      color: CMP_PALETTE[i % CMP_PALETTE.length],
+      stats: payloads[i].stats,
+      track: payloads[i].track,
+      runs: computeRuns(payloads[i].track),
+    }));
+
+    wrap.innerHTML =
+      `<div class="cmp-legend">` +
+      rides
+        .map(
+          (r) =>
+            `<span class="cmp-chip"><i style="background:${r.color}"></i>${r.name}</span>`
+        )
+        .join("") +
+      `</div>` +
+      `<div class="chart-card"><h3>Porovnání ukazatelů</h3>` +
+      `<div class="cmp-table-wrap"><table class="cmp-table" id="cmpTable"></table></div></div>` +
+      `<div class="chart-card"><h3>Výškové profily (podle vzdálenosti)</h3>` +
+      `<canvas id="cmpElevation"></canvas></div>` +
+      `<div class="chart-card"><h3>Převýšení a klesání (m)</h3>` +
+      `<canvas id="cmpBars"></canvas></div>`;
+
+    buildCompareTable(rides);
+    buildCompareCharts(rides);
+  }
+
+  function buildCompareTable(rides) {
+    const head =
+      `<thead><tr><th>Ukazatel</th>` +
+      rides
+        .map((r) => `<th style="color:${r.color}">${r.name}</th>`)
+        .join("") +
+      `</tr></thead>`;
+
+    const metricRows = CMP_METRICS.map((m) => {
+      const vals = rides.map((r) => r.stats[m.key]);
+      let bestIdx = -1;
+      if (m.better) {
+        const valid = vals
+          .map((v, i) => ({ v, i }))
+          .filter((o) => o.v != null);
+        if (valid.length) {
+          bestIdx = valid.reduce((a, b) =>
+            m.better === "high" ? (b.v > a.v ? b : a) : (b.v < a.v ? b : a)
+          ).i;
+        }
+      }
+      const cells = vals
+        .map((v, i) => {
+          const disp =
+            v == null ? "–" : m.fmt ? m.fmt(v) : v + (m.unit || "");
+          return `<td class="${i === bestIdx ? "cmp-best" : ""}">${disp}</td>`;
+        })
+        .join("");
+      return `<tr><th>${m.label}</th>${cells}</tr>`;
+    });
+
+    const runCounts = rides.map((r) => r.runs.length);
+    const maxRun = Math.max(...runCounts);
+    const runRow =
+      `<tr><th>Počet sjezdů</th>` +
+      runCounts
+        .map(
+          (c) =>
+            `<td class="${c === maxRun && maxRun > 0 ? "cmp-best" : ""}">${c}</td>`
+        )
+        .join("") +
+      `</tr>`;
+
+    document.getElementById("cmpTable").innerHTML =
+      head + `<tbody>` + metricRows.join("") + runRow + `</tbody>`;
+  }
+
+  function buildCompareCharts(rides) {
+    destroyCmpCharts();
+
+    cmpCharts.ele = new Chart(document.getElementById("cmpElevation"), {
+      type: "line",
+      data: {
+        datasets: rides.map((r) => ({
+          label: r.name,
+          data: r.track.map((p) => ({ x: p.d, y: p.ele })),
+          borderColor: r.color,
+          backgroundColor: r.color,
+          borderWidth: 1.6,
+          pointRadius: 0,
+          tension: 0,
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "nearest", intersect: false },
+        plugins: { legend: { position: "bottom" } },
+        scales: {
+          x: {
+            type: "linear",
+            title: { display: true, text: "Vzdálenost (km)" },
+            grid: { color: gridColor },
+            ticks: { maxTicksLimit: 12 },
+          },
+          y: {
+            title: { display: true, text: "Výška (m)" },
+            grid: { color: gridColor },
+          },
+        },
+      },
+    });
+
+    cmpCharts.bars = new Chart(document.getElementById("cmpBars"), {
+      type: "bar",
+      data: {
+        labels: ["Odšlapané ↑", "Lanovkou ↑", "Sjezdy ↓"],
+        datasets: rides.map((r) => ({
+          label: r.name,
+          data: [r.stats.gain_pedaled, r.stats.gain_lift, r.stats.loss],
+          backgroundColor: r.color,
+          borderColor: r.color,
+          borderWidth: 1,
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom" } },
+        scales: {
+          x: { grid: { color: gridColor } },
+          y: {
+            title: { display: true, text: "Metry" },
+            grid: { color: gridColor },
+          },
+        },
+      },
+    });
+  }
+
   /* =============== Historie + upload =============== */
   const histList = document.getElementById("histList");
 
@@ -604,7 +811,16 @@
     } catch (e) {
       rides = [];
     }
+    const ids = new Set(rides.map((r) => r.id));
+    [...compareSet].forEach((id) => {
+      if (!ids.has(id)) {
+        compareSet.delete(id);
+        delete rideCache[id];
+      }
+    });
     renderHistory(rides);
+    updateCompareTab();
+    if (panels.compare.classList.contains("active")) buildCompare();
     if (rides.length === 0) {
       showEmpty();
     } else {
@@ -631,18 +847,34 @@
     histList.innerHTML = rides
       .map(
         (r) =>
-          `<li class="hist-item" data-id="${r.id}">` +
+          `<li class="hist-item${compareSet.has(r.id) ? " cmp-on" : ""}" data-id="${r.id}">` +
           `<div class="hist-name">${r.name}</div>` +
           `<div class="hist-meta">${fmtDate(r.date)} · ${r.distance_km ?? "?"} km · ↑${
             r.gain_pedaled ?? "?"
           } m</div>` +
+          `<label class="hist-cmp-label"><input type="checkbox" data-cmp="${r.id}"${
+            compareSet.has(r.id) ? " checked" : ""
+          } /> porovnat</label>` +
           `<button class="hist-del" data-del="${r.id}" title="Smazat">🗑</button>` +
           `</li>`
       )
       .join("");
   }
 
+  histList.addEventListener("change", (e) => {
+    const cb = e.target.closest("[data-cmp]");
+    if (!cb) return;
+    const id = cb.getAttribute("data-cmp");
+    if (cb.checked) compareSet.add(id);
+    else compareSet.delete(id);
+    const item = histList.querySelector(`.hist-item[data-id="${id}"]`);
+    if (item) item.classList.toggle("cmp-on", cb.checked);
+    updateCompareTab();
+    if (panels.compare.classList.contains("active")) buildCompare();
+  });
+
   histList.addEventListener("click", (e) => {
+    if (e.target.closest(".hist-cmp-label")) return;
     const del = e.target.closest("[data-del]");
     if (del) {
       e.stopPropagation();
@@ -658,6 +890,7 @@
       const r = await fetch(`/api/rides/${id}`);
       if (!r.ok) throw new Error("not found");
       const payload = await r.json();
+      rideCache[id] = payload;
       const meta = [...histList.querySelectorAll(".hist-item")]
         .map((el) => ({
           id: el.getAttribute("data-id"),
@@ -743,6 +976,7 @@
   const panels = {
     map: document.getElementById("tab-map"),
     charts: document.getElementById("tab-charts"),
+    compare: document.getElementById("tab-compare"),
   };
   tabs.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -752,6 +986,7 @@
       const target = btn.dataset.tab;
       panels[target].classList.add("active");
       if (target === "map") setTimeout(() => map.invalidateSize(), 50);
+      if (target === "compare") buildCompare();
     });
   });
 

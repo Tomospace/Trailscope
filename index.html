@@ -14,6 +14,7 @@
     <nav class="tabs">
       <button class="tab active" data-tab="map">🗺️ Mapa</button>
       <button class="tab" data-tab="charts">📊 Grafy</button>
+      <button class="tab" data-tab="compare" id="tabCompare">⚖️ Porovnání</button>
     </nav>
   </header>
 
@@ -75,6 +76,10 @@
           <h3>Rozdělení času</h3>
           <canvas id="chartTime"></canvas>
         </div>
+      </section>
+
+      <section id="tab-compare" class="tab-panel">
+        <div id="compareContent"></div>
       </section>
     </main>
   </div>
